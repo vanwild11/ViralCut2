@@ -13,7 +13,7 @@ import type { Analysis, Moment } from '@/types';
 
 describe('lib/analysis.ts — pure functions', () => {
   describe('constants', () => {
-    it('HARD_TOP is 100', () => expect(HARD_TOP).toBe(100));
+    it('HARD_TOP is 500', () => expect(HARD_TOP).toBe(500));
     it('DEFAULT_COUNT is 20', () => expect(DEFAULT_COUNT).toBe(20));
     it('FALLBACK_PRESETS has 6 presets', () => expect(FALLBACK_PRESETS.length).toBe(6));
     it('presets have correct structure', () => {
@@ -30,7 +30,7 @@ describe('lib/analysis.ts — pure functions', () => {
   describe('topToCount', () => {
     it('returns HARD_TOP for 0', () => expect(topToCount(0)).toBe(HARD_TOP));
     it('returns 1 for negative', () => expect(topToCount(-5)).toBe(1));
-    it('clamps to HARD_TOP', () => expect(topToCount(200)).toBe(HARD_TOP));
+    it('clamps to HARD_TOP', () => expect(topToCount(999)).toBe(HARD_TOP));
     it('passes through valid values', () => {
       expect(topToCount(1)).toBe(1);
       expect(topToCount(20)).toBe(20);
