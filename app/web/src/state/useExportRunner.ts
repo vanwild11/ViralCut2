@@ -169,6 +169,7 @@ export function useExportRunner({
         style?: string;
         font?: string;
         uppercase?: boolean;
+        karaoke?: boolean;
       }
     ) => ({
       xPercent: look.x,
@@ -179,6 +180,7 @@ export function useExportRunner({
       styleId: look.style ?? 'classic',
       font: look.font ?? '',
       uppercase: Boolean(look.uppercase),
+      karaoke: Boolean(look.karaoke || look.style === 'karaoke'),
     });
 
     const cropCfg = cropRef.current;

@@ -716,7 +716,10 @@ export function V2App() {
               </div>
               <button
                 className="link"
-                onClick={() => setView('editor')}
+                onClick={() => {
+                  s.focus(null);
+                  setView('editor');
+                }}
                 disabled={!s.source}
                 title="Добавить свой клип"
               >
@@ -1866,6 +1869,37 @@ export function V2App() {
                       <div className="sec-t">Стиль субтитров</div>
                       <span className="sec-note">12 стилей</span>
                     </div>
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        marginBottom: 10,
+                        padding: '6px 8px',
+                        borderRadius: 7,
+                        background: '#131720',
+                        border: '1px solid #232936',
+                        cursor: 'pointer',
+                      }}
+                      onClick={() =>
+                        s.patchSubs({
+                          karaoke: !(s.subs.karaoke || s.subs.style === 'karaoke'),
+                        })
+                      }
+                      title="Подсвечивать каждое слово по ходу речи на любом стиле"
+                    >
+                      <div>
+                        <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--v2-text)' }}>
+                          Караоке-подсветка по словам
+                        </div>
+                        <div style={{ fontSize: 9.5, color: 'var(--v2-text3)' }}>
+                          выделяет произносимое слово цветом на любом стиле
+                        </div>
+                      </div>
+                      <span
+                        className={cn('sw', (s.subs.karaoke || s.subs.style === 'karaoke') && 'on')}
+                      />
+                    </div>
                     <div className="styles">
                       {SUB_STYLES.map(style => {
                         const on = (s.subs.style || 'classic') === style.id;
@@ -1881,6 +1915,7 @@ export function V2App() {
                                 outline: style.outline,
                                 font: style.font,
                                 uppercase: Boolean(style.uppercase),
+                                karaoke: style.id === 'karaoke' ? true : Boolean(s.subs.karaoke),
                               })
                             }
                           >
@@ -2516,7 +2551,10 @@ export function V2App() {
                 setView('composition');
                 setTab('comp');
               }}
-              onEditor={() => setView('editor')}
+              onEditor={() => {
+                s.focus(null);
+                setView('editor');
+              }}
             />
           </main>
           <aside className="inspector" style={{ display: view === 'moments' ? 'flex' : 'none' }}>
@@ -2573,13 +2611,19 @@ export function V2App() {
             <SourceStage
               active={view === 'source'}
               onMoments={() => setView('moments')}
-              onEditor={() => setView('editor')}
+              onEditor={() => {
+                s.focus(null);
+                setView('editor');
+              }}
             />
           </main>
           <aside className="inspector" style={{ display: view === 'source' ? 'flex' : 'none' }}>
             <SourceInspector
               onMoments={() => setView('moments')}
-              onEditor={() => setView('editor')}
+              onEditor={() => {
+                s.focus(null);
+                setView('editor');
+              }}
             />
           </aside>
         </div>
@@ -2669,9 +2713,10 @@ export function LiveCaption({
   if (!words.length) return null;
   const lines = wrapSubtitleWords(words, subs, frameW, frameH);
 
-  if (subs.style === 'karaoke') {
+  if (subs.karaoke || subs.style === 'karaoke') {
     const activeIdx = isLive ? activeWordIndex(cue, time) : Math.min(1, words.length - 1);
-    const spokenColor = subs.color || '#FFE66D';
+    const spokenColor =
+      subs.color && subs.color.toUpperCase() !== '#FFFFFF' ? subs.color : '#FFE66D';
     return (
       <div style={style}>
         {lines.map((lineIdxs, lineNo) => (

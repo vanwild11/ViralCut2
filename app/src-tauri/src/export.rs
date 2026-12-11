@@ -187,6 +187,8 @@ pub struct SubtitleOptions {
     pub font: String,
     #[serde(default)]
     pub uppercase: bool,
+    #[serde(default)]
+    pub karaoke: bool,
 }
 
 fn default_lang() -> String {
@@ -237,6 +239,7 @@ impl SubtitleOptions {
             style_id: self.style_id.clone(),
             font: self.font.clone(),
             uppercase: self.uppercase,
+            karaoke: self.karaoke,
         }
     }
 }

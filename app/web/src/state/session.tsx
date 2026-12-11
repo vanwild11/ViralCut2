@@ -804,7 +804,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     momentsRef.current = momentsRef.current.map(patch);
   }, []);
 
-  const focus = useCallback((id: number) => setFocusId(id), []);
+  const focus = useCallback((id: number | null) => setFocusId(id), []);
   const setActiveClipId = useCallback((id: number) => setActiveClipIdState(id), []);
 
   const nextClip = useCallback(() => {

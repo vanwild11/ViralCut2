@@ -93,11 +93,12 @@ export function useSubtitlesSession({
   }, []);
 
   const clipLook = useCallback((id: number): ClipLook => {
-    const { style, font, uppercase, size, x, y, outline, color } = subsRef.current;
+    const { style, font, uppercase, karaoke, size, x, y, outline, color } = subsRef.current;
     return {
       style: style || 'classic',
       font: font || 'Montserrat',
       uppercase: Boolean(uppercase),
+      karaoke: Boolean(karaoke || style === 'karaoke'),
       size,
       x,
       y,

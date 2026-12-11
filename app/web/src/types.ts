@@ -167,6 +167,7 @@ export type SubsState = {
   style: string;
   font: string;
   uppercase?: boolean;
+  karaoke?: boolean;
   size: number;
   x: number;
   y: number;
@@ -180,6 +181,7 @@ export type ClipLook = {
   style: string;
   font: string;
   uppercase?: boolean;
+  karaoke?: boolean;
   size: number;
   y: number;
   outline: number;

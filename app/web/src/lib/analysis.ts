@@ -1,7 +1,7 @@
 import type { Analysis, LengthPreset, Moment } from '@/types';
 
 /** Предохранитель: столько максимум можно попросить у ядра (analyze::HARD_TOP). */
-export const HARD_TOP = 100;
+export const HARD_TOP = 500;
 export const DEFAULT_COUNT = 20;
 
 export const FALLBACK_PRESETS: LengthPreset[] = [
@@ -15,7 +15,7 @@ export const FALLBACK_PRESETS: LengthPreset[] = [
 
 /** «Все найденные» (0) превращается в предохранитель ядра. */
 export function topToCount(count: number): number {
-  return count === 0 ? HARD_TOP : Math.max(1, Math.min(HARD_TOP, count));
+  return count === 0 ? HARD_TOP : Math.max(1, Math.min(HARD_TOP, Math.round(count)));
 }
 
 /** Показ по оценке: пул остаётся префиксным, порядок — читаемый. */

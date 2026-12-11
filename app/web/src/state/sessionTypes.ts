@@ -61,6 +61,7 @@ export const DEFAULT_SUBS: SubsState = {
   style: 'classic',
   font: 'Montserrat',
   uppercase: false,
+  karaoke: false,
   size: 84,
   x: 50,
   y: 60,
@@ -194,7 +195,7 @@ export type SessionValue = {
   setLengthPreset: (id: string) => void;
   setLengthBounds: (min: number, max: number) => void;
   editBounds: (id: number, start: number, end: number) => void;
-  focus: (id: number) => void;
+  focus: (id: number | null) => void;
   addMoment: (start: number, end: number) => number | null;
   removeMoment: (id: number) => void;
 };

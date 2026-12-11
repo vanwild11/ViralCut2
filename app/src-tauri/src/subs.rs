@@ -35,6 +35,9 @@ pub struct SubtitleStyle {
     /// Принудительный КАПС поверх стиля.
     #[serde(default)]
     pub uppercase: bool,
+    /// Пословная подсветка караоке поверх любого стиля.
+    #[serde(default)]
+    pub karaoke: bool,
 }
 
 fn default_style_id() -> String {
@@ -87,6 +90,7 @@ impl Default for SubtitleStyle {
             style_id: default_style_id(),
             font: String::new(),
             uppercase: false,
+            karaoke: false,
         }
     }
 }
@@ -114,6 +118,7 @@ impl SubtitleStyle {
             style_id: self.style_id.clone(),
             font: self.font.trim().chars().take(64).collect(),
             uppercase: self.uppercase,
+            karaoke: self.karaoke,
         }
     }
 
@@ -498,6 +503,11 @@ fn run_whisper_once(
     if no_gpu {
         args.push("-ng".into());
     }
+    let is_whisper_cpp = tools.cli.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.contains("whisper-cli"));
+    let tmp_json = PathBuf::from(format!("{}.json", prefix.display()));
+    if is_whisper_cpp {
+        args.push("-ojf".into());
+    }
 
     let mut cmd = crate::resources::command(&tools.cli, tc.limits);
     if let Some(cwd) = custom_cwd {
@@ -558,6 +568,7 @@ fn run_whisper_once(
             let _ = child.kill();
             let _ = child.wait();
             let _ = fs::remove_file(&tmp_srt);
+            let _ = fs::remove_file(&tmp_json);
             return Err("остановлено пользователем".to_string());
         }
         match rx.recv_timeout(std::time::Duration::from_millis(120)) {
@@ -585,26 +596,120 @@ fn run_whisper_once(
 
     if !status.success() {
         let _ = fs::remove_file(&tmp_srt);
+        let _ = fs::remove_file(&tmp_json);
         return Err(format!("ошибка распознавания речи: {}", tail_text(&err_tail)));
     }
-    if !tmp_srt.is_file() {
+    let parsed_json = if tmp_json.is_file() { parse_whisper_cpp_json(&tmp_json) } else { None };
+    let _ = fs::remove_file(&tmp_json);
+    if !tmp_srt.is_file() && parsed_json.is_none() {
         return Ok((Vec::new(), detected_lang));
     }
 
     if let Some(parent) = srt_path.parent() {
         let _ = fs::create_dir_all(parent);
     }
-    fs::copy(&tmp_srt, srt_path).map_err(|e| {
-        format!(
-            "не удалось сохранить SRT из {} в {}: {e}",
-            tmp_srt.display(),
-            srt_path.display()
-        )
-    })?;
-    let _ = fs::remove_file(&tmp_srt);
-
-    let cues = load_cues_from_path(srt_path)?;
+    let cues = if let Some(rich_cues) = parsed_json {
+        let _ = fs::remove_file(&tmp_srt);
+        fs::write(srt_path, format_srt(&rich_cues)).map_err(|e| {
+            format!("не удалось сохранить SRT в {}: {e}", srt_path.display())
+        })?;
+        if let Ok(words_json) = serde_json::to_string(&rich_cues) {
+            let _ = fs::write(srt_path.with_extension("words.json"), words_json);
+        }
+        rich_cues
+    } else {
+        fs::copy(&tmp_srt, srt_path).map_err(|e| {
+            format!(
+                "не удалось сохранить SRT из {} в {}: {e}",
+                tmp_srt.display(),
+                srt_path.display()
+            )
+        })?;
+        let _ = fs::remove_file(&tmp_srt);
+        load_cues_from_path(srt_path)?
+    };
     Ok((cues, detected_lang))
+}
+
+
+fn parse_whisper_cpp_json(json_path: &Path) -> Option<Vec<Cue>> {
+    let raw = fs::read_to_string(json_path).ok()?;
+    let val: serde_json::Value = serde_json::from_str(&raw).ok()?;
+    let items = val.get("transcription")?.as_array()?;
+    let mut out: Vec<Cue> = Vec::new();
+    for seg in items {
+        let tokens = match seg.get("tokens").and_then(|v| v.as_array()) {
+            Some(t) if !t.is_empty() => t,
+            _ => {
+                let text = seg.get("text").and_then(|v| v.as_str()).unwrap_or("").trim();
+                let from = seg.get("offsets").and_then(|o| o.get("from")).and_then(|v| v.as_f64())? / 1000.0;
+                let to = seg.get("offsets").and_then(|o| o.get("to")).and_then(|v| v.as_f64())? / 1000.0;
+                if !text.is_empty() && to > from + 0.05 {
+                    out.push(Cue { start: from, end: to, text: text.to_string(), words: Vec::new() });
+                }
+                continue;
+            }
+        };
+        let mut seg_words: Vec<CueWord> = Vec::new();
+        for tok in tokens {
+            let raw_tok = tok.get("text").and_then(|v| v.as_str()).unwrap_or("");
+            if raw_tok.is_empty()
+                || (raw_tok.starts_with('[') && raw_tok.ends_with(']'))
+                || (raw_tok.starts_with("<|") && raw_tok.ends_with("|>"))
+            {
+                continue;
+            }
+            let from = tok.get("offsets").and_then(|o| o.get("from")).and_then(|v| v.as_f64()).unwrap_or(0.0) / 1000.0;
+            let to = tok.get("offsets").and_then(|o| o.get("to")).and_then(|v| v.as_f64()).unwrap_or(from * 1000.0 + 60.0) / 1000.0;
+            let starts_with_space = raw_tok.starts_with(char::is_whitespace);
+            let piece = raw_tok.trim();
+            if piece.is_empty() {
+                continue;
+            }
+            if starts_with_space || seg_words.is_empty() {
+                for part in piece.split_whitespace() {
+                    let start = from.max(0.0);
+                    let end = to.max(start + 0.04);
+                    seg_words.push(CueWord { word: part.to_string(), start, end });
+                }
+            } else if let Some(last) = seg_words.last_mut() {
+                let mut parts = piece.split_whitespace();
+                if let Some(first) = parts.next() {
+                    last.word.push_str(first);
+                    last.end = last.end.max(to);
+                }
+                for extra in parts {
+                    let start = from.max(last.end);
+                    seg_words.push(CueWord { word: extra.to_string(), start, end: to.max(start + 0.04) });
+                }
+            }
+        }
+        let flush = |chunk: &mut Vec<CueWord>, out: &mut Vec<Cue>| {
+            if chunk.is_empty() {
+                return;
+            }
+            let start = chunk.first().unwrap().start;
+            let end = chunk.last().unwrap().end.max(start + 0.12);
+            let text = chunk.iter().map(|cw| cw.word.as_str()).collect::<Vec<_>>().join(" ");
+            let has_real = chunk.len() == 1 || chunk.windows(2).any(|p| p[1].start > p[0].start + 0.01);
+            let words = if has_real { std::mem::take(chunk) } else { chunk.clear(); Vec::new() };
+            out.push(Cue { start, end, text, words });
+        };
+        let mut chunk: Vec<CueWord> = Vec::new();
+        for w in seg_words {
+            let is_punct_end = w.word.ends_with(['.', '!', '?', ',', ';', ':', '—']);
+            let chunk_dur = chunk.first().map(|f| w.end - f.start).unwrap_or(0.0);
+            if !chunk.is_empty() && (chunk.len() >= 4 || chunk_dur > 2.4) {
+                flush(&mut chunk, &mut out);
+            }
+            chunk.push(w);
+            if is_punct_end && chunk.len() >= 2 {
+                flush(&mut chunk, &mut out);
+            }
+        }
+        flush(&mut chunk, &mut out);
+    }
+    (!out.is_empty()).then_some(out)
 }
 
 fn merge_time_windows(raw: &[(f64, f64)], media_dur: f64) -> Vec<(f64, f64)> {
@@ -1306,6 +1411,9 @@ fn clip_ass_with_hook(
     if style.uppercase {
         spec.uppercase = true;
     }
+    if style.karaoke {
+        spec.karaoke = true;
+    }
     let font_name = resolve_ass_font(&style.font, spec.font);
     let ref_scale = (width.min(height) as f64 / 1080.0).clamp(0.35, 3.0);
     // Компенсация метрик TrueType (winAscent+winDescent) в libass, чтобы физическая высота букв 1:1 совпадала с превью.
@@ -1315,12 +1423,18 @@ fn clip_ass_with_hook(
 
     let x = (width as f64 * style.x_percent / 100.0).round();
     let y = (height as f64 * style.y_percent / 100.0).round();
+    let chosen_primary = style.ass_primary();
+    let effective_primary = if spec.karaoke && !spec.hollow && chosen_primary == ASS_WHITE {
+        "&H006DE6FF".to_string()
+    } else {
+        chosen_primary
+    };
     let primary = if spec.hollow {
         "&HFF000000".to_string()
     } else {
         spec.primary
             .map(str::to_string)
-            .unwrap_or_else(|| style.ass_primary())
+            .unwrap_or(effective_primary)
     };
     let secondary = if spec.karaoke { ASS_WHITE } else { "&H000000FF" };
     let outline_color = if spec.hollow {

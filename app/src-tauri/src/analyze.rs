@@ -24,7 +24,7 @@ pub const WINDOW_SECS: f64 = 0.5;
 /// поэтому жёстких «восьми» больше нет: `top` приходит из интерфейса и CLI.
 pub const DEFAULT_TOP: usize = 20;
 /// Жёсткий предохранитель: больше 100 моментов не отдаём даже при «все найденные».
-pub const HARD_TOP: usize = 100;
+pub const HARD_TOP: usize = 500;
 
 /// `0` означает «все найденные» — в пределах предохранителя [`HARD_TOP`].
 pub fn normalize_top(top: usize) -> usize {

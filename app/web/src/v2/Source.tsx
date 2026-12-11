@@ -540,7 +540,7 @@ export function SourceInspector({
             </span>
           </div>
           <div className="chips">
-            {[5, 10, 20, 30, 50].map(n => (
+            {[5, 10, 20, 30, 50, 100].map(n => (
               <button
                 key={n}
                 className={cn('chip', s.count === n && 'on')}
@@ -549,6 +549,46 @@ export function SourceInspector({
                 {n}
               </button>
             ))}
+            <button
+              className={cn('chip', s.count === 0 && 'on')}
+              onClick={() => s.setCount(0)}
+              title="Показать все найденные моменты (до 500)"
+            >
+              Все
+            </button>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 8 }}>
+            <span style={{ fontSize: 10.5, color: 'var(--v2-text3)' }}>Своё число:</span>
+            <input
+              type="number"
+              min={1}
+              max={500}
+              defaultValue={s.count === 0 ? '' : s.count}
+              key={s.count}
+              placeholder="напр. 75"
+              onKeyDown={e => {
+                if (e.key === 'Enter') {
+                  const raw = Number(e.currentTarget.value) || 20;
+                  s.setCount(Math.max(1, Math.min(500, Math.round(raw))));
+                }
+              }}
+              onBlur={e => {
+                const raw = e.currentTarget.value.trim();
+                if (!raw) return;
+                const v = Math.max(1, Math.min(500, Math.round(Number(raw) || 20)));
+                if (v !== s.count) s.setCount(v);
+              }}
+              style={{
+                width: 72,
+                padding: '4px 7px',
+                borderRadius: 6,
+                border: '1px solid #2A303B',
+                background: '#101319',
+                color: 'var(--v2-text)',
+                fontSize: 11,
+              }}
+            />
+            <span style={{ fontSize: 10, color: 'var(--v2-text3)' }}>до 500</span>
           </div>
         </div>
 

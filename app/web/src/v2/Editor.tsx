@@ -18,7 +18,21 @@ import { useSession } from '@/state';
 import { fmtClock, plural, resampleWaveform } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
-type DragMode = 'playhead' | 'in' | 'out' | null;
+type DragMode = 'playhead' | 'in' | 'out' | 'range' | null;
+
+function parseClockSec(raw: string): number | null {
+  const clean = raw.trim().replace(',', '.');
+  if (!clean) return null;
+  if (/^\d+(\.\d+)?$/.test(clean)) {
+    const v = Number(clean);
+    return Number.isFinite(v) ? v : null;
+  }
+  const parts = clean.split(':').map(Number);
+  if (parts.some(n => !Number.isFinite(n) || n < 0)) return null;
+  if (parts.length === 2) return parts[0] * 60 + parts[1];
+  if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+  return null;
+}
 const ZOOM_LEVELS = [1, 2, 4, 8, 16] as const;
 type ZoomLevel = (typeof ZOOM_LEVELS)[number];
 
@@ -49,6 +63,19 @@ export function EditorView({
   const [outSec, setOutSec] = useState(30);
   const [dragMode, setDragMode] = useState<DragMode>(null);
   const [zoom, setZoom] = useState<ZoomLevel>(1);
+  const [inDraft, setInDraft] = useState('00:00');
+  const [outDraft, setOutDraft] = useState('00:30');
+  const rangeDragOffsetRef = useRef(0);
+  const playTimeRef = useRef(0);
+  playTimeRef.current = playTime;
+
+  useEffect(() => {
+    setInDraft(fmtClock(inSec));
+  }, [inSec]);
+
+  useEffect(() => {
+    setOutDraft(fmtClock(outSec));
+  }, [outSec]);
 
   const waveBars = useMemo(
     () => resampleWaveform(s.waveform, Math.min(720, 180 * zoom)),
@@ -97,13 +124,23 @@ export function EditorView({
     [s.moments]
   );
 
-  /* Подхватываем выбранный момент (s.focusId) при переходе в «Редактор» из «Моментов». */
+  /* Подхватываем выбранный момент (s.focusId) либо открываем режим нового фрагмента (focusId === null). */
   const prevActiveRef = useRef(false);
   const appliedFocusRef = useRef<number | null>(null);
   useEffect(() => {
     const justOpened = active && !prevActiveRef.current;
     prevActiveRef.current = active;
-    if (!active || s.focusId === null) return;
+    if (!active) return;
+    if (s.focusId === null) {
+      if (justOpened || appliedFocusRef.current !== null) {
+        appliedFocusRef.current = null;
+        setEditingId(null);
+        const cur = Math.max(0, Math.min(Math.max(0, total - 1), playTimeRef.current));
+        setInSec(Math.round(cur * 10) / 10);
+        setOutSec(Math.round(Math.min(total || 30, cur + 30) * 10) / 10);
+      }
+      return;
+    }
     if (justOpened || appliedFocusRef.current !== s.focusId) {
       const clip = s.moments.find(m => m.id === s.focusId);
       if (clip) {
@@ -115,7 +152,7 @@ export function EditorView({
         playerRef.current?.seek(clip.start);
       }
     }
-  }, [active, s.focusId, s.moments]);
+  }, [active, s.focusId, s.moments, total]);
 
   const commitBounds = useCallback(
     (nextIn: number, nextOut: number) => {
@@ -191,6 +228,12 @@ export function EditorView({
       } else if (dragMode === 'out') {
         commitBounds(inSec, Math.max(t, inSec + 0.5));
         playerRef.current?.seek(t);
+      } else if (dragMode === 'range') {
+        const span = Math.max(0.5, outSec - inSec);
+        const maxStart = Math.max(0, total - span);
+        const nextIn = Math.max(0, Math.min(maxStart, t - rangeDragOffsetRef.current));
+        commitBounds(nextIn, nextIn + span);
+        playerRef.current?.seek(nextIn);
       }
     };
     const onUp = () => setDragMode(null);
@@ -521,6 +564,15 @@ export function EditorView({
                 {/* Активное окно выделения In..Out с перетаскиваемыми ручками */}
                 {total > 0 ? (
                   <div
+                    onPointerDown={e => {
+                      e.stopPropagation();
+                      const rect = trackRef.current?.getBoundingClientRect();
+                      if (!rect || !rect.width) return;
+                      const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                      rangeDragOffsetRef.current = ratio * total - inSec;
+                      setDragMode('range');
+                    }}
+                    title="Тяните окно выделения целиком по таймлайну"
                     style={{
                       position: 'absolute',
                       top: 38,
@@ -531,7 +583,7 @@ export function EditorView({
                       borderTop: '2px solid var(--v2-accent)',
                       borderBottom: '2px solid var(--v2-accent)',
                       borderRadius: 4,
-                      pointerEvents: 'none',
+                      cursor: 'grab',
                       zIndex: 3,
                     }}
                   >
@@ -650,14 +702,68 @@ export function EditorView({
                 <div className="bound">
                   <div className="bl">Начало (I)</div>
                   <div className="bf">
-                    {fmtClock(inSec)}
+                    <input
+                      type="text"
+                      value={inDraft}
+                      onChange={e => setInDraft(e.target.value)}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter') {
+                          const v = parseClockSec(inDraft);
+                          if (v !== null) commitBounds(v, Math.max(v + 0.5, outSec));
+                          else setInDraft(fmtClock(inSec));
+                          e.currentTarget.blur();
+                        }
+                      }}
+                      onBlur={() => {
+                        const v = parseClockSec(inDraft);
+                        if (v !== null) commitBounds(v, Math.max(v + 0.5, outSec));
+                        else setInDraft(fmtClock(inSec));
+                      }}
+                      title="Введите время (мм:сс или секунды)"
+                      style={{
+                        width: 68,
+                        background: 'none',
+                        border: 0,
+                        outline: 0,
+                        color: 'var(--v2-text)',
+                        fontWeight: 700,
+                        fontSize: 13,
+                      }}
+                    />
                     <span>{inSec.toFixed(1)}с</span>
                   </div>
                 </div>
                 <div className="bound">
                   <div className="bl">Конец (O)</div>
                   <div className="bf">
-                    {fmtClock(outSec)}
+                    <input
+                      type="text"
+                      value={outDraft}
+                      onChange={e => setOutDraft(e.target.value)}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter') {
+                          const v = parseClockSec(outDraft);
+                          if (v !== null) commitBounds(Math.min(inSec, Math.max(0, v - 0.5)), v);
+                          else setOutDraft(fmtClock(outSec));
+                          e.currentTarget.blur();
+                        }
+                      }}
+                      onBlur={() => {
+                        const v = parseClockSec(outDraft);
+                        if (v !== null) commitBounds(Math.min(inSec, Math.max(0, v - 0.5)), v);
+                        else setOutDraft(fmtClock(outSec));
+                      }}
+                      title="Введите время (мм:сс или секунды)"
+                      style={{
+                        width: 68,
+                        background: 'none',
+                        border: 0,
+                        outline: 0,
+                        color: 'var(--v2-text)',
+                        fontWeight: 700,
+                        fontSize: 13,
+                      }}
+                    />
                     <span>{outSec.toFixed(1)}с</span>
                   </div>
                 </div>
@@ -738,16 +844,16 @@ export function EditorView({
                   <Play size={13} />
                   Смотреть отрезок
                 </button>
-                {editingId === null ? (
-                  <button className="btn-accent btn-wide" disabled={!s.source} onClick={addNewClip}>
-                    <Plus size={13} />В пачку
-                  </button>
-                ) : (
-                  <button className="btn-accent btn-wide" onClick={() => onCompose(editingId)}>
+                <button className="btn-accent btn-wide" disabled={!s.source} onClick={addNewClip}>
+                  <Plus size={13} />
+                  {editingId === null ? 'В пачку' : 'Добавить новым'}
+                </button>
+                {editingId !== null ? (
+                  <button className="btn btn-wide" onClick={() => onCompose(editingId)}>
                     <Layers size={13} />
                     Оформить
                   </button>
-                )}
+                ) : null}
               </div>
             </div>
 

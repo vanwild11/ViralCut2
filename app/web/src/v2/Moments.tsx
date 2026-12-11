@@ -71,9 +71,66 @@ export function MomentsStage({
               найдено {s.found} · показано {s.returned}
             </span>
           )}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+            <select
+              value={s.count}
+              aria-label="Количество клипов"
+              onChange={e => s.setCount(Number(e.target.value))}
+              style={{
+                height: 26,
+                borderRadius: 6,
+                border: '1px solid #2A303B',
+                background: '#141821',
+                color: 'var(--v2-text)',
+                padding: '0 6px',
+                fontSize: 10.5,
+              }}
+            >
+              {[5, 10, 20, 30, 50, 100].map(n => (
+                <option key={n} value={n}>
+                  {n} клип.
+                </option>
+              ))}
+              {![0, 5, 10, 20, 30, 50, 100].includes(s.count) ? (
+                <option value={s.count}>{s.count} клип.</option>
+              ) : null}
+              <option value={0}>Все (до 500)</option>
+            </select>
+            <input
+              type="number"
+              min={1}
+              max={500}
+              key={s.count}
+              defaultValue={s.count === 0 ? '' : s.count}
+              placeholder="Своё"
+              title="Введите своё количество клипов (1–500) и нажмите Enter"
+              onKeyDown={e => {
+                if (e.key === 'Enter') {
+                  const raw = Number(e.currentTarget.value) || 20;
+                  s.setCount(Math.max(1, Math.min(500, Math.round(raw))));
+                }
+              }}
+              onBlur={e => {
+                const raw = e.currentTarget.value.trim();
+                if (!raw) return;
+                const v = Math.max(1, Math.min(500, Math.round(Number(raw) || 20)));
+                if (v !== s.count) s.setCount(v);
+              }}
+              style={{
+                width: 52,
+                height: 26,
+                padding: '0 6px',
+                borderRadius: 6,
+                border: '1px solid #2A303B',
+                background: '#101319',
+                color: 'var(--v2-text)',
+                fontSize: 10.5,
+              }}
+            />
+          </div>
           <button className="btn sm" onClick={onEditor} disabled={!s.source}>
             <Scissors size={13} />
-            Свой момент
+            + Свой фрагмент
           </button>
           <button
             className="btn sm"
