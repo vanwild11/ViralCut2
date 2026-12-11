@@ -310,6 +310,7 @@ fn run_selftest(options: &Options) -> Result<(), String> {
             style_id: options.sub_style.clone(),
             font: String::new(),
             uppercase: false,
+            karaoke: false,
         },
     };
 

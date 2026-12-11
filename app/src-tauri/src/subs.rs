@@ -672,15 +672,20 @@ fn parse_whisper_cpp_json(json_path: &Path) -> Option<Vec<Cue>> {
                     let end = to.max(start + 0.04);
                     seg_words.push(CueWord { word: part.to_string(), start, end });
                 }
-            } else if let Some(last) = seg_words.last_mut() {
+            } else if !seg_words.is_empty() {
                 let mut parts = piece.split_whitespace();
+                let mut next_start = from;
                 if let Some(first) = parts.next() {
+                    let last = seg_words.last_mut().unwrap();
                     last.word.push_str(first);
                     last.end = last.end.max(to);
+                    next_start = from.max(last.end);
                 }
                 for extra in parts {
-                    let start = from.max(last.end);
-                    seg_words.push(CueWord { word: extra.to_string(), start, end: to.max(start + 0.04) });
+                    let start = next_start;
+                    let end = to.max(start + 0.04);
+                    seg_words.push(CueWord { word: extra.to_string(), start, end });
+                    next_start = end;
                 }
             }
         }

@@ -224,6 +224,7 @@ impl Default for SubtitleOptions {
             style_id: default_sub_style(),
             font: String::new(),
             uppercase: false,
+            karaoke: false,
         }
     }
 }
