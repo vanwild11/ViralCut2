@@ -129,8 +129,7 @@ export function MomentsStage({
             />
           </div>
           <button className="btn sm" onClick={onEditor} disabled={!s.source}>
-            <Scissors size={13} />
-            + Свой фрагмент
+            <Scissors size={13} />+ Свой фрагмент
           </button>
           <button
             className="btn sm"
